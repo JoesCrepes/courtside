@@ -165,6 +165,14 @@ def test_plan_then_confirm_roster(api, fake):
     assert fake.posts[0]["type"] == "FREEAGENT"
 
 
+def test_plan_then_confirm_drop_only(api, fake):
+    planned = call(api, "plan_roster_move", drop="bench bigs")["structuredContent"]
+    assert planned["summary"] == ["Drop Bench Bigs"]
+    assert call(api, "confirm_move", plan=planned["plan"])["structuredContent"]["status"] == "EXECUTED"
+    assert fake.posts[0]["type"] == "ROSTER"
+    assert [i["type"] for i in fake.posts[0]["items"]] == ["DROP"]
+
+
 def test_api_key_cannot_confirm(api, fake):
     planned = call(api, "plan_lineup_move", headers=APIKEY, player="bench ben", slot="PG")["structuredContent"]
     r = call(api, "confirm_move", headers=APIKEY, plan=planned["plan"])

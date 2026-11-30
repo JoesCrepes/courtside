@@ -8,6 +8,7 @@ from courtside.transactions import (
     LineupError,
     LineupMove,
     compare_payloads,
+    drop_payload,
     free_agent_payload,
     lineup_payload,
     plan_move,
@@ -64,9 +65,26 @@ def test_free_agent_add_and_drop():
     assert "bidAmount" not in body
 
 
-def test_free_agent_add_only_and_drop_only():
-    assert [i["type"] for i in free_agent_payload(TEAM_ID, SWID, 4, 201, None)["items"]] == ["ADD"]
-    assert [i["type"] for i in free_agent_payload(TEAM_ID, SWID, 4, None, 110)["items"]] == ["DROP"]
+def test_free_agent_add_only():
+    body = free_agent_payload(TEAM_ID, SWID, 4, 201, None)
+    assert body["type"] == "FREEAGENT"
+    assert [i["type"] for i in body["items"]] == ["ADD"]
+
+
+def test_drop_only_is_a_roster_transaction():
+    # ESPN 409s a FREEAGENT body with no ADD ("TransactionType FREEAGENT may
+    # only contain one item for MoveType: ADD"); a lone drop goes as ROSTER.
+    expected = {
+        "isLeagueManager": False,
+        "teamId": TEAM_ID,
+        "type": "ROSTER",
+        "memberId": SWID,
+        "scoringPeriodId": 4,
+        "executionType": "EXECUTE",
+        "items": [{"playerId": 110, "type": "DROP", "fromTeamId": TEAM_ID}],
+    }
+    assert free_agent_payload(TEAM_ID, SWID, 4, None, 110) == expected
+    assert drop_payload(TEAM_ID, SWID, 4, 110) == expected
 
 
 def test_free_agent_needs_someone():
@@ -172,6 +190,12 @@ def test_compare_reports_value_and_length_diffs():
 @pytest.mark.parametrize("name", ["captured_lineup.json", "captured_freeagent.json", "captured_waiver.json"])
 def test_rebuild_matches_reference_captures(name):
     captured = json.loads((FIXTURES / name).read_text())
+    assert compare_payloads(captured, rebuild_from_capture(captured)) == []
+
+
+def test_rebuild_lone_drop():
+    # Shape other ESPN clients captured from the web app, not one from this league.
+    captured = drop_payload(TEAM_ID, SWID, 4, 110)
     assert compare_payloads(captured, rebuild_from_capture(captured)) == []
 
 

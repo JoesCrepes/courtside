@@ -298,7 +298,7 @@ class EspnClient:
     def plan_add_drop(
         self, add_id: int | None, drop_id: int | None, *, waiver: bool = False, bid: int | None = None,
     ) -> dict:
-        """The FREEAGENT or WAIVER payload for an add/drop, without sending it."""
+        """The payload for an add/drop, without sending it: FREEAGENT or WAIVER, or ROSTER for a lone drop."""
         period = self.current_scoring_period()
         if waiver:
             if add_id is None:
