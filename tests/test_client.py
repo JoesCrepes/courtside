@@ -85,6 +85,13 @@ def test_execute_posts_payload(client, fake):
     assert fake.rsps.calls[-1].request.headers["Content-Type"] == "application/json"
 
 
+def test_drop_only_posts_roster(client, fake):
+    client.add_drop(None, 110, execute=True)
+    body = fake.posts[0]
+    assert body["type"] == "ROSTER"
+    assert body["items"] == [{"playerId": 110, "type": "DROP", "fromTeamId": TEAM_ID}]
+
+
 def test_write_error_surfaces_espn_messages(client, fake):
     fake.write_status = 409
     fake.write_body = {"messages": [{"message": "Roster is full"}]}

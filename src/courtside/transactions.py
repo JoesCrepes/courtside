@@ -79,12 +79,39 @@ def _add_drop_items(team_id: int, add_id: int | None, drop_id: int | None) -> li
 def free_agent_payload(
     team_id: int, member_id: str, scoring_period: int, add_id: int | None, drop_id: int | None
 ) -> dict[str, Any]:
+    """An add (with an optional drop), or a drop on its own.
+
+    ESPN only accepts FREEAGENT with exactly one ADD item; a FREEAGENT body
+    with just a DROP comes back 409 "TransactionType FREEAGENT may only
+    contain one item for MoveType: ADD". ESPN's web app sends a lone drop as
+    a ROSTER transaction instead, so that's what we build when there's no add.
+    """
+    if add_id is None:
+        if drop_id is None:
+            raise ValueError("need a player to add, drop, or both")
+        return drop_payload(team_id, member_id, scoring_period, drop_id)
     return _envelope(
         team_id=team_id,
         member_id=member_id,
         scoring_period=scoring_period,
         type_="FREEAGENT",
         items=_add_drop_items(team_id, add_id, drop_id),
+    )
+
+
+def drop_payload(team_id: int, member_id: str, scoring_period: int, drop_id: int) -> dict[str, Any]:
+    """Release a player with nobody coming in: a ROSTER transaction with one DROP item.
+
+    The DROP item names only fromTeamId (ESPN fills in the lineup slot).
+    Shape per other ESPN clients' captures of the web app, not yet checked
+    against a capture from this league; see docs/CAPTURE.md.
+    """
+    return _envelope(
+        team_id=team_id,
+        member_id=member_id,
+        scoring_period=scoring_period,
+        type_="ROSTER",
+        items=[{"playerId": drop_id, "type": "DROP", "fromTeamId": team_id}],
     )
 
 
@@ -179,6 +206,8 @@ def rebuild_from_capture(captured: dict[str, Any]) -> dict[str, Any]:
     period = captured.get("scoringPeriodId", 0)
     items = captured.get("items", [])
     kind = captured.get("type")
+    if kind == "ROSTER" and items and all(i.get("type") == "DROP" for i in items):
+        return drop_payload(team_id, member, period, items[0]["playerId"])
     if kind == "ROSTER":
         moves = [
             LineupMove(i["playerId"], i.get("fromLineupSlotId", -1), i.get("toLineupSlotId", -1))
